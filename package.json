@@ -1,0 +1,14 @@
+{
+  "name": "base44-intelligence",
+  "version": "0.1.0",
+  "description": "A Base44-style AI application intelligence MVP.",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

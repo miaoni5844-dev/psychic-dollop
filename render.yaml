@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: qin-app-intelligence
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: APP_DOMAIN
+        value: mnverse.cloud-ip.cc
+      - key: APP_PUBLIC_URL
+        value: https://mnverse.cloud-ip.cc
+      - key: GITHUB_REPOSITORY_URL
+        value: https://github.com/miaoni5844-dev/psychic-dollop.git
+      - key: DEPLOYMENT_PLATFORM
+        value: render
+      - key: DATABASE_URL
+        sync: false
+      - key: STRIPE_PUBLISHABLE_KEY
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: AUTH_DEMO_PASSWORD
+        sync: false
+      - key: LLM_API_KEY
+        sync: false
