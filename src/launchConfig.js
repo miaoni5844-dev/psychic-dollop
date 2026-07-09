@@ -32,13 +32,23 @@ function check(id, label, configured, value, missing) {
   };
 }
 
+function deploymentPlatform(env) {
+  if (isConfigured(env.DEPLOYMENT_PLATFORM)) return env.DEPLOYMENT_PLATFORM;
+  if (isConfigured(env.RENDER_SERVICE_ID) || isConfigured(env.RENDER_EXTERNAL_URL) || isConfigured(env.RENDER)) return "render";
+  if (isConfigured(env.RAILWAY_SERVICE_ID) || isConfigured(env.RAILWAY_PUBLIC_DOMAIN)) return "railway";
+  if (isConfigured(env.VERCEL) || isConfigured(env.VERCEL_URL)) return "vercel";
+  if (isConfigured(env.FLY_APP_NAME)) return "fly.io";
+  return "";
+}
+
 export function buildLaunchStatus({ env = process.env, authStatus, orchestratorStatus, localUrl }) {
   const appPublicUrl = env.APP_PUBLIC_URL || `https://${deploymentTarget.domain}`;
   const databaseUrl = env.DATABASE_URL || "";
+  const platform = deploymentPlatform(env);
   const checks = [
     check("github", "GitHub 仓库", true, env.GITHUB_REPOSITORY_URL || deploymentTarget.githubRepositoryUrl, null),
     check("domain", "公网域名", true, env.APP_DOMAIN || deploymentTarget.domain, null),
-    check("deploy_platform", "部署平台", isConfigured(env.DEPLOYMENT_PLATFORM), env.DEPLOYMENT_PLATFORM || "未选择", "选择 Render / Railway / Vercel / Fly.io 之一"),
+    check("deploy_platform", "部署平台", isConfigured(platform), platform || "未选择", "选择 Render / Railway / Vercel / Fly.io 之一"),
     check("database", "Supabase 数据库", isConfigured(databaseUrl), hostFromDatabaseUrl(databaseUrl), "在部署平台配置 DATABASE_URL"),
     check(
       "stripe_publishable",
