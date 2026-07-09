@@ -42,12 +42,13 @@ export class JsonStore {
   }
 
   async update(mutator) {
-    this.pending = this.pending.then(async () => {
+    const operation = this.pending.catch(() => {}).then(async () => {
       const state = await this.read();
       const result = await mutator(state);
       await this.write(state);
       return result;
     });
-    return this.pending;
+    this.pending = operation.catch(() => {});
+    return operation;
   }
 }

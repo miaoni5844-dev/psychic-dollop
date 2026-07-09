@@ -2,13 +2,17 @@ import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypt
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 const DEMO_EMAIL = "admin@qin.local";
-const DEMO_PASSWORD = process.env.AUTH_DEMO_PASSWORD || "qin123456";
+const DEFAULT_DEMO_PASSWORD = "qin123456";
 
 const now = () => new Date().toISOString();
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
 function normalizeEmail(email) {
   return String(email || "").trim().toLowerCase();
+}
+
+function demoPassword(env = process.env) {
+  return env.AUTH_DEMO_PASSWORD || DEFAULT_DEMO_PASSWORD;
 }
 
 export function hashPassword(password, salt = randomBytes(16).toString("hex")) {
@@ -39,13 +43,14 @@ function publicUser(user) {
   };
 }
 
-function ensureAuthState(state) {
+function ensureAuthState(state, env = process.env) {
   state.users ||= [];
   state.sessions ||= [];
   state.authEvents ||= [];
 
-  const hasDemoUser = state.users.some((user) => normalizeEmail(user.email) === DEMO_EMAIL);
-  if (!hasDemoUser) {
+  const password = demoPassword(env);
+  const demoUser = state.users.find((user) => normalizeEmail(user.email) === DEMO_EMAIL);
+  if (!demoUser) {
     const timestamp = now();
     state.users.unshift({
       id: "user_admin",
@@ -53,11 +58,19 @@ function ensureAuthState(state) {
       email: DEMO_EMAIL,
       role: "owner",
       status: "active",
-      passwordHash: hashPassword(DEMO_PASSWORD),
+      passwordHash: hashPassword(password),
       lastLoginAt: null,
       createdAt: timestamp,
       updatedAt: timestamp
     });
+    return;
+  }
+
+  if (!verifyPassword(password, demoUser.passwordHash)) {
+    demoUser.passwordHash = hashPassword(password);
+    demoUser.updatedAt = now();
+    state.sessions = state.sessions.filter((session) => session.userId !== demoUser.id);
+    state.authEvents.unshift(authEvent("auth.demo_password_synced", "管理员登录密码已同步到环境变量", { userId: demoUser.id }));
   }
 }
 
@@ -77,13 +90,14 @@ function authEvent(type, message, payload = {}) {
 }
 
 export class AuthService {
-  constructor({ store }) {
+  constructor({ store, env = process.env }) {
     this.store = store;
+    this.env = env;
   }
 
   async status() {
     return this.store.update((state) => {
-      ensureAuthState(state);
+      ensureAuthState(state, this.env);
       pruneExpiredSessions(state);
       return {
         strategy: "local-json-session",
@@ -102,7 +116,7 @@ export class AuthService {
     }
 
     return this.store.update((state) => {
-      ensureAuthState(state);
+      ensureAuthState(state, this.env);
       pruneExpiredSessions(state);
 
       const user = state.users.find((item) => normalizeEmail(item.email) === normalizedEmail);
@@ -146,7 +160,7 @@ export class AuthService {
     }
 
     return this.store.update((state) => {
-      ensureAuthState(state);
+      ensureAuthState(state, this.env);
       pruneExpiredSessions(state);
 
       const session = state.sessions.find((item) => item.token === token);
@@ -178,7 +192,7 @@ export class AuthService {
     if (!token) return { ok: true };
 
     return this.store.update((state) => {
-      ensureAuthState(state);
+      ensureAuthState(state, this.env);
       const session = state.sessions.find((item) => item.token === token);
       state.sessions = state.sessions.filter((item) => item.token !== token);
       if (session) {

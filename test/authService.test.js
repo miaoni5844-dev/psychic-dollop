@@ -6,10 +6,10 @@ import path from "node:path";
 import { JsonStore } from "../src/store.js";
 import { AuthService, hashPassword, verifyPassword } from "../src/authService.js";
 
-async function createAuthService() {
+async function createAuthService(env = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "qin-auth-"));
   const store = new JsonStore(path.join(dir, "state.json"));
-  return new AuthService({ store });
+  return new AuthService({ store, env });
 }
 
 test("AuthService seeds a local owner account", async () => {
@@ -53,6 +53,34 @@ test("AuthService rejects invalid passwords", async () => {
       }),
     /Invalid email or password/
   );
+});
+
+test("AuthService syncs the demo owner password from AUTH_DEMO_PASSWORD", async () => {
+  const env = {};
+  const auth = await createAuthService(env);
+
+  await auth.login({
+    email: "admin@qin.local",
+    password: "qin123456"
+  });
+
+  env.AUTH_DEMO_PASSWORD = "new-render-password";
+  await auth.status();
+
+  await assert.rejects(
+    () =>
+      auth.login({
+        email: "admin@qin.local",
+        password: "qin123456"
+      }),
+    /Invalid email or password/
+  );
+
+  const login = await auth.login({
+    email: "admin@qin.local",
+    password: "new-render-password"
+  });
+  assert.equal(login.user.email, "admin@qin.local");
 });
 
 test("password hashes are not plain text", () => {
