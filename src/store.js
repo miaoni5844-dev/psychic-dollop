@@ -7,6 +7,7 @@ function emptyState() {
     apps: [],
     runs: [],
     events: [],
+    paymentEvents: [],
     users: [],
     sessions: [],
     authEvents: [],

@@ -9,6 +9,7 @@ import { buildBase44CompatibleModel } from "./src/platformModel.js";
 import { createProviderFromEnv } from "./src/llmProvider.js";
 import { AiOrchestrator } from "./src/aiOrchestrator.js";
 import { AuthService } from "./src/authService.js";
+import { PaymentService } from "./src/paymentService.js";
 import { buildLaunchStatus } from "./src/launchConfig.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -21,6 +22,7 @@ const store = new JsonStore(path.join(dataDir, "agent-state.json"));
 const agentCore = new AgentCore({ store });
 const aiOrchestrator = new AiOrchestrator({ provider: createProviderFromEnv() });
 const authService = new AuthService({ store });
+const paymentService = new PaymentService({ store });
 const sessionCookieName = "qin_session";
 
 const contentTypes = new Map([
@@ -89,6 +91,21 @@ function readBody(req) {
         reject(new Error("Invalid JSON body."));
       }
     });
+    req.on("error", reject);
+  });
+}
+
+function readRawBody(req) {
+  return new Promise((resolve, reject) => {
+    let body = "";
+    req.on("data", (chunk) => {
+      body += chunk;
+      if (body.length > 2_000_000) {
+        reject(new Error("Request body is too large."));
+        req.destroy();
+      }
+    });
+    req.on("end", () => resolve(body));
     req.on("error", reject);
   });
 }
@@ -228,6 +245,27 @@ async function handleAuthApi(req, res, url) {
   return false;
 }
 
+async function handlePaymentApi(req, res, url) {
+  const pathname = url.pathname;
+
+  if (req.method === "POST" && pathname === "/api/payments/stripe/webhook") {
+    try {
+      const payload = await readRawBody(req);
+      const result = await paymentService.handleStripeWebhook({
+        payload,
+        signatureHeader: req.headers["stripe-signature"] || ""
+      });
+      sendJson(res, 200, result);
+    } catch (error) {
+      const status = error.message?.includes("not configured") ? 503 : 400;
+      sendJson(res, status, { error: error.message || "Invalid Stripe webhook." });
+    }
+    return true;
+  }
+
+  return false;
+}
+
 async function handleApi(req, res, url) {
   const pathname = url.pathname;
   if (req.method === "GET" && pathname === "/api/health") {
@@ -236,6 +274,10 @@ async function handleApi(req, res, url) {
   }
 
   if (pathname.startsWith("/api/auth/") && (await handleAuthApi(req, res, url))) {
+    return;
+  }
+
+  if (pathname.startsWith("/api/payments/") && (await handlePaymentApi(req, res, url))) {
     return;
   }
 
